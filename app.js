@@ -1,36 +1,43 @@
-
-// 1. Pi SDK 초기화
-Pi.init({ version: "2.0", sandbox: false });
-
-const scopes = ['username', 'payments', 'wallet_address'];
-
-function onIncompletePaymentFound(payment) {
-  if (payment && payment.identifier && payment.transaction && payment.transaction.txid) {
-    fetch('/api/complete', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ paymentId: payment.identifier, txid: payment.transaction.txid })
-    });
-  }
-}
-
-// 2. 접속하자마자 5명 카운트에 반영되는 "파이 로그인 인증" 자동 실행
+// Pi SDK 초기화
 window.addEventListener('DOMContentLoaded', () => {
-  Pi.authenticate(scopes, onIncompletePaymentFound)
-    .then((auth) => {
-      console.log("로그인 성공:", auth.user.username);
+  if (window.Pi) {
+    Pi.init({ version: "2.0", sandbox: false });
+
+    // 접속 시 자동 인증 실행 (5인 KYC 접속자 카운트 반영)
+    const scopes = ['username', 'payments', 'wallet_address'];
+    Pi.authenticate(scopes, (payment) => {
+      if (payment && payment.identifier && payment.transaction && payment.transaction.txid) {
+        fetch('/api/complete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ paymentId: payment.identifier, txid: payment.transaction.txid })
+        });
+      }
+    }).then((auth) => {
       const statusEl = document.getElementById('loginStatus');
       if (statusEl) {
-        statusEl.innerText = `접속 완료: ${auth.user.username}님 환영합니다!`;
+        statusEl.innerText = `환영합니다, ${auth.user.username}님!`;
       }
-    })
-    .catch((err) => {
-      console.error("인증 실패:", err);
+    }).catch((err) => {
+      console.error("인증 에러:", err);
     });
+  }
+
+  // 버튼 클릭 이벤트 바인딩
+  const payBtn = document.getElementById('payBtn');
+  if (payBtn) {
+    payBtn.addEventListener('click', () => {
+      startPayment();
+    });
+  }
 });
 
-// 3. 결제는 버튼을 눌렀을 때만 작동
 function startPayment() {
+  if (!window.Pi) {
+    alert("Pi SDK가 로드되지 않았습니다. Pi Browser에서 실행해 주세요.");
+    return;
+  }
+
   const paymentData = {
     amount: 0.01,
     memo: "VocaBook 해커톤 결제 테스트",
@@ -57,7 +64,7 @@ function startPayment() {
         .then(() => alert("결제가 정상 완료되었습니다!"));
     },
     onCancel: function(paymentId) {
-      console.log("결제 취소됨:", paymentId);
+      console.log("결제 취소:", paymentId);
     },
     onError: function(error) {
       alert("결제 에러: " + (error.message || JSON.stringify(error)));
@@ -67,9 +74,5 @@ function startPayment() {
   Pi.createPayment(paymentData, paymentCallbacks);
 }
 
-const payBtn = document.getElementById('payBtn');
-if (payBtn) {
-  payBtn.addEventListener('click', startPayment);
-}
 
 
